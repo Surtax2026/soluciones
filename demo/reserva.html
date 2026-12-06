@@ -82,10 +82,10 @@ footer a{color:var(--gold-d)}
   <footer id="foot"></footer>
 </div>
 <script>window.DEMO_LEAD={demo:"surcaja"};window.DEMO_RESERVA=true</script>
-<script src="seed-caja.js?v=20261124b"></script>
-<script src="demo-db.js?v=20261124b"></script>
-<script src="lead.js?v=20261124b"></script>
-<script src="demo-adapter.js?v=20261124b"></script>
+<script src="seed-caja.js?v=20261206a"></script>
+<script src="demo-db.js?v=20261206a"></script>
+<script src="lead.js?v=20261206a"></script>
+<script src="demo-adapter.js?v=20261206a"></script>
 <script>
 "use strict";
 firebase.initializeApp(window.SURCAJA_FIREBASE);
@@ -113,13 +113,18 @@ function cats(){const o=[];(R.cat.servicios||[]).forEach(s=>{if(!o.includes(s.ca
 function sel(){return R.items.map(id=>(R.cat.servicios||[]).find(s=>s.id===id)).filter(Boolean)}
 function dur(){return sel().reduce((a,s)=>a+(Number(s.duracion)||60),0)}
 function total(){return sel().reduce((a,s)=>a+(Number(s.precio)||0),0)}
-function abierto(f){const[y,m,d]=f.split("-").map(Number);const dow=new Date(y,m-1,d).getDay();return!(R.cat.cerrados||[]).includes(dow)}
+const FER_IRR=["01-01","05-01","09-18","09-19","12-25"];
+function esp(f){const e=(R.cat.diasEsp||{})[f];if(e)return e;if(R.cat.feriadosIrr!==false&&FER_IRR.includes(f.slice(5)))return{cerrado:true};return null}
+function abierto(f){const[y,m,d]=f.split("-").map(Number);const dow=new Date(y,m-1,d).getDay();if((R.cat.cerrados||[]).includes(dow))return false;const e=esp(f);return!(e&&e.cerrado)}
+function conEsp(h,f){if(!h)return null;const e=esp(f);if(!e)return h;if(e.cerrado)return null;const a=Math.max(h.a,toMin(e.a||"00:00")),b=Math.min(h.b,toMin(e.b||"23:59"));return b>a?{a,b}:null}
 function dias(){const o=[];const t=new Date();for(let i=0;o.length<DIAS&&i<DIAS+10;i++){const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+i);const f=ymd(d);if(abierto(f))o.push(f)}return o}
 function horDe(p,f){const[yy,mm,dd]=f.split("-").map(Number);const dw=new Date(yy,mm-1,dd).getDay();
-  if(p&&p.horario){const h=p.horario[String(dw)];return h&&h.a&&h.b?{a:toMin(h.a),b:toMin(h.b)}:null}
-  return{a:toMin(R.cat.abre||"10:00"),b:toMin((dw===6&&R.cat.cierraSab)||R.cat.cierra||"20:00")}}
+  if(p&&p.horario){const h=p.horario[String(dw)];return conEsp(h&&h.a&&h.b?{a:toMin(h.a),b:toMin(h.b)}:null,f)}
+  return conEsp({a:toMin(R.cat.abre||"10:00"),b:toMin((dw===6&&R.cat.cierraSab)||R.cat.cierra||"20:00")},f)}
+function puede(p){const no=(p&&p.noHace)||[];return!R.items.some(id=>no.includes(id))}
+function prosOk(){return(R.cat.profesionales||[]).filter(puede)}
 function libres(f){
-  const D=dur();const P=(R.cat.profesionales||[]).filter(p=>!R.pro||p.id===R.pro);
+  const D=dur();const P=prosOk().filter(p=>!R.pro||p.id===R.pro);
   const ocup=R.ocup[f]||[];const now=new Date();const min=f===ymd(now)?now.getHours()*60+now.getMinutes()+ANTICIPO_MIN:0;
   const hs=P.map(p=>({p:p.id,h:horDe(p,f)})).filter(x=>x.h);if(!hs.length)return[];
   const a=Math.min(...hs.map(x=>x.h.a)),b=Math.max(...hs.map(x=>x.h.b));
@@ -140,7 +145,7 @@ function vServicios(){const C=cats(),lista=(R.cat.servicios||[]).filter(s=>s.cat
   <div class="svc">${lista.map(s=>`<button data-a="svc" data-v="${esc(s.id)}" aria-pressed="${R.items.includes(s.id)}"><span>${esc(s.nombre)}</span><small>${Number(s.duracion)||60} min</small><b>${clp(s.precio)}</b></button>`).join("")}</div>
   ${R.items.length?`<div class="sum"><span>${R.items.length} servicio${R.items.length>1?"s":""} · ${dur()} min aprox.</span><b>${clp(total())}</b></div>`:`<p class="muted">Puedes elegir más de uno.</p>`}
   <button class="cta" data-a="paso" data-v="2" ${R.items.length?"":"disabled"}>Continuar</button></div>`}
-function vHora(){const P=R.cat.profesionales||[],D=dias();if(!R.fecha)R.fecha=D[0]||"";
+function vHora(){const P=prosOk(),D=dias();if(R.pro&&!P.some(p=>p.id===R.pro))R.pro="";if(!R.fecha)R.fecha=D[0]||"";
   if(R.fecha&&!R.ocup[R.fecha]&&!R.cargandoDia)setTimeout(()=>cargarDia(R.fecha));
   const H=R.ocup[R.fecha]?libres(R.fecha):null;
   return`<div class="card"><h2>¿Con quién?</h2>
@@ -148,7 +153,7 @@ function vHora(){const P=R.cat.profesionales||[],D=dias();if(!R.fecha)R.fecha=D[
   <h2>¿Qué día?</h2>
   <div class="days">${D.map(f=>{const[y,m,d]=f.split("-").map(Number);const dt=new Date(y,m-1,d);return`<button data-a="dia" data-v="${f}" aria-pressed="${f===R.fecha}"><small>${dt.toLocaleDateString("es-CL",{weekday:"short"})}</small><b>${d}</b><small>${dt.toLocaleDateString("es-CL",{month:"short"})}</small></button>`}).join("")}</div>
   <h2>¿A qué hora? <span style="text-transform:none;letter-spacing:0;color:var(--muted);font-weight:400">${R.fecha?esc(fLarga(R.fecha)):""}</span></h2>
-  ${H===null?`<div class="skel"></div>`:H.length?`<div class="hours">${H.map(h=>`<button data-a="hora" data-v="${h}" aria-pressed="${R.hora===h}">${h}</button>`).join("")}</div>`:`<p class="msg info">No quedan horas para ${R.pro?"esta profesional":"ese día"}. Prueba otro día${R.pro?" o elige “Cualquiera”":""}.</p>`}
+  ${H===null?`<div class="skel"></div>`:H.length?`<div class="hours">${H.map(h=>`<button data-a="hora" data-v="${h}" aria-pressed="${R.hora===h}">${h}</button>`).join("")}</div>`:(R.items.length&&!prosOk().length?`<p class="msg info">Ninguna profesional hace todos estos servicios en una misma hora. Resérvalos por separado o escríbenos por WhatsApp y te ayudamos.</p>`:`<p class="msg info">No quedan horas para ${R.pro?"esta profesional":"ese día"}. Prueba otro día${R.pro?" o elige “Cualquiera”":""}.</p>`)}
   <div class="sum"><span>${esc(sel().map(s=>s.nombre).join(", "))}</span><b>${clp(total())}</b></div>
   <button class="cta" data-a="paso" data-v="3" ${R.hora?"":"disabled"}>Continuar</button>
   <button class="link" data-a="paso" data-v="1">← Cambiar servicios</button></div>`}
@@ -157,19 +162,29 @@ function vDatos(){const pro=(R.cat.profesionales||[]).find(p=>p.id===R.pro);
   <p class="msg info"><b>${esc(fLarga(R.fecha))}, ${esc(R.hora)}</b>${pro?` con ${esc(pro.nombre)}`:""}<br>${esc(sel().map(s=>s.nombre).join(", "))} · ${clp(total())}</p>
   <label for="r-nom">Nombre y apellido<input id="r-nom" autocomplete="name" value="${esc(R.nombre)}" maxlength="80"></label>
   <label for="r-tel">WhatsApp<input id="r-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="9 1234 5678" value="${esc(R.tel)}" maxlength="20"></label>
-  <label for="r-mail">Correo (opcional, para recibir la confirmación)<input id="r-mail" type="email" inputmode="email" autocomplete="email" placeholder="tucorreo@ejemplo.cl" value="${esc(R.mail)}" maxlength="80"></label>
+  <label for="r-mail">Correo (recomendado: te llega la confirmación al instante)<input id="r-mail" type="email" inputmode="email" autocomplete="email" placeholder="tucorreo@ejemplo.cl" value="${esc(R.mail)}" maxlength="80"></label>
   <label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px"><input id="r-wa" type="checkbox" style="width:20px;height:20px;margin-top:2px;flex:0 0 auto" ${R.waOk?"checked":""}><span>Acepto recibir por WhatsApp la confirmación y el recordatorio de mi hora.</span></label>
   <label for="r-nota">Comentario (opcional)<textarea id="r-nota" rows="2" maxlength="300" placeholder="Ej. es para dos personas, tengo uñas acrílicas de otro salón">${esc(R.nota)}</textarea></label>
   ${R.error?`<p class="msg err">${esc(R.error)}</p>`:""}
   <button class="cta" data-a="enviar" ${R.enviando?"disabled":""}>${R.enviando?"Enviando…":"Solicitar hora"}</button>
-  <p class="muted" style="font-size:12.5px">Te enviamos la confirmación al correo que dejes y, si lo aceptas, por WhatsApp. Si no puedes asistir, avísanos con al menos 3 horas de anticipación. Usamos tu nombre, teléfono y correo solo para gestionar tu reserva en Salón Brisa; puedes pedir que los eliminemos escribiéndonos.</p>
+  <p class="muted" style="font-size:12.5px">Te enviamos la confirmación al correo que dejes y, si lo aceptas, te escribimos por WhatsApp para confirmar. Si no puedes asistir, avísanos con al menos 3 horas de anticipación. Usamos tu nombre, teléfono y correo solo para gestionar tu reserva en Salón Brisa; puedes pedir que los eliminemos escribiéndonos.</p>
   <button class="link" data-a="paso" data-v="2">← Cambiar día u hora</button></div>`}
-function vHecho(){const h=R.hecho,w=telNorm(R.cat.whatsapp);
-  const txt=`Hola! Acabo de reservar hora por la web: ${fLarga(h.fecha)} a las ${h.hora}, ${h.servicios}. Mi nombre es ${h.nombre}.`;
-  return`<div class="card done"><div class="ico" aria-hidden="true">✓</div><h2>¡Tu hora quedó reservada!</h2>
-  <p style="margin:0">Te esperamos el <b>${esc(fLarga(h.fecha))} a las ${esc(h.hora)}</b>: ${esc(h.servicios)}.</p>
-  <p class="muted">${h.mail?`Te enviamos la confirmación a <b>${esc(h.mail)}</b>. `:""}Si necesitas cambiarla o cancelarla, escríbenos por WhatsApp.</p>
-  ${w?`<a class="wsp" href="https://wa.me/${w}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Escribirnos por WhatsApp</a>`:""}
+function calIcs(h){const p=n=>String(n).padStart(2,"0"),d=h.fecha.replace(/-/g,""),[H,M]=h.hora.split(":").map(Number),e=H*60+M+(Number(h.dur)||60);
+  const ini=d+"T"+p(H)+p(M)+"00",fin=d+"T"+p(Math.floor(e/60))+p(e%60)+"00",tit="Hora en Salón Brisa: "+h.servicios,dir=R.cat.direccion||"Salón Brisa";
+  return{ini,fin,tit,dir,g:"https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(tit)+"&dates="+ini+"/"+fin+"&ctz=America/Santiago&location="+encodeURIComponent(dir)+"&details="+encodeURIComponent("Reservada en la página de reservas"+(h.pro?" con "+h.pro:"")),
+  ics:"data:text/calendar;charset=utf-8,"+encodeURIComponent(["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//SURCAJA//Reserva//ES","BEGIN:VEVENT","UID:"+ini+"-"+Math.random().toString(36).slice(2)+"@surcaja.demo","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z","DTSTART;TZID=America/Santiago:"+ini,"DTEND;TZID=America/Santiago:"+fin,"SUMMARY:"+tit,"LOCATION:"+dir,"BEGIN:VALARM","TRIGGER:-PT3H","ACTION:DISPLAY","DESCRIPTION:Tu hora en Salón Brisa","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n"))}}
+function vHecho(){const h=R.hecho,w=telNorm(R.cat.whatsapp),c=calIcs(h);
+  const txt=`Hola! Tengo hora reservada por la web: ${fLarga(h.fecha)} a las ${h.hora}, ${h.servicios}. Mi nombre es ${h.nombre}. Quiero cambiarla o cancelarla.`;
+  return`<div class="card done"><div class="ico" aria-hidden="true">✓</div><h2>¡Listo! Tu hora quedó agendada</h2>
+  <div style="width:100%;box-sizing:border-box;border:1px solid var(--line,#e5dccd);border-radius:14px;padding:14px 16px;text-align:left;display:grid;gap:6px;background:var(--soft,#f7f1e8)">
+  <div style="font-size:20px;font-weight:700;line-height:1.25">${esc(fLarga(h.fecha))}</div>
+  <div style="font-size:28px;font-weight:700;color:var(--gold-d)">${esc(h.hora)} hrs</div>
+  <div>${esc(h.servicios)}</div>${h.pro?`<div>Con <b>${esc(h.pro)}</b></div>`:""}${R.cat.direccion?`<div class="muted">${esc(R.cat.direccion)}</div>`:""}</div>
+  <p style="margin:4px 0 0;font-weight:600">No necesitas escribirnos ni reservar de nuevo: tu hora ya está en nuestra agenda.</p>
+  <p class="muted" style="margin:0">${h.mail?`Te enviamos la confirmación a <b>${esc(h.mail)}</b>. Si no la ves, revisa la carpeta de spam o promociones.`:"Guarda esta pantalla (captura) o agrégala a tu calendario: esta es tu confirmación."}</p>
+  <a class="cta" style="display:block;text-decoration:none;box-sizing:border-box" href="${c.g}" target="_blank" rel="noopener">Agregar a Google Calendar</a>
+  <a class="link" href="${c.ics}" download="hora-salon.ics">Agregar al calendario del iPhone u Outlook</a>
+  ${w?`<p class="muted" style="margin:8px 0 0;font-size:13.5px">¿Necesitas cambiarla o cancelarla? <a href="https://wa.me/${w}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>, con al menos 3 horas de anticipación.</p>`:""}
   <button class="link" data-a="otra">Pedir otra hora</button></div>`}
 function vPrecios(){const C=cats();
   return`<div class="card pl">${C.map(c=>`<h2>${esc(c)}</h2><div>${(R.cat.servicios||[]).filter(s=>s.categoria===c).map(s=>`<div class="row"><span>${esc(s.nombre)}</span><small>${Number(s.duracion)||60} min</small><b>${clp(s.precio)}</b></div>`).join("")}</div>`).join("")}
@@ -200,9 +215,11 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     const mail=R.mail.trim().toLowerCase();if(mail&&!/^[^@\s\[\]]+@[^@\s\[\]]+\.[a-z]{2,}$/.test(mail)){R.error="Revisa tu correo o déjalo en blanco.";render();return}
     R.enviando=true;R.error="";render();
     try{
-      const canal=(new URLSearchParams(location.search).get("o")||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,12);const doc={nombre:nom.slice(0,80),telefono:tel.slice(0,20),servicios:R.items.slice(0,6),profId:R.pro||"",fecha:R.fecha,hora:R.hora,nota:((canal?"[origen:"+canal+"] ":"")+(mail?"[correo:"+mail+"] ":"")+(R.waOk?"[wa:si] ":"")+R.nota.trim()).slice(0,300),estado:"nueva",creado:firebase.firestore.FieldValue.serverTimestamp()};
-      await db.collection("solicitudes").add(doc);
-      R.hecho={mail,nombre:nom,tel,fecha:R.fecha,hora:R.hora,servicios:sel().map(s=>s.nombre).join(", ")};
+      const canal=(new URLSearchParams(location.search).get("o")||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,12);let pid=R.pro||"";if(!pid&&prosOk().length<(R.cat.profesionales||[]).length){const D=dur(),m=toMin(R.hora),ocup=R.ocup[R.fecha]||[];const q=prosOk().find(p=>{const h=horDe(p,R.fecha);return h&&m>=h.a&&m+D<=h.b&&!ocup.some(x=>x.p===p.id&&toMin(x.h)<m+D&&toMin(x.h)+(+x.d||0)>m)});if(q)pid=q.id}const cq=pid&&!R.pro?"[cualq] ":"";
+      const doc={nombre:nom.slice(0,80),telefono:tel.slice(0,20),servicios:R.items.slice(0,6),profId:pid,fecha:R.fecha,hora:R.hora,nota:((canal?"[origen:"+canal+"] ":"")+cq+(mail?"[correo:"+mail+"] ":"")+(R.waOk?"[wa:si] ":"")+R.nota.trim()).slice(0,300),estado:"nueva",creado:firebase.firestore.FieldValue.serverTimestamp()};
+      const ref=await db.collection("solicitudes").add(doc);
+      try{fetch("https://surcaja-nuaspa.netlify.app/api/reserva-web",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:ref.id}),keepalive:true}).catch(()=>{})}catch(e){}
+      R.hecho={mail,nombre:nom,tel,fecha:R.fecha,hora:R.hora,servicios:sel().map(s=>s.nombre).join(", "),dur:dur(),pro:((R.cat.profesionales||[]).find(p=>p.id===R.pro)||{}).nombre||""};
     }catch(err){R.error="No pudimos enviar tu solicitud. Revisa tu conexión e intenta de nuevo, o escríbenos por WhatsApp."}
     R.enviando=false;render();window.scrollTo({top:0,behavior:"smooth"});return}
 });

@@ -1,6 +1,6 @@
 /* Surtax · Demo SurCaja: "Salón Brisa", un salón de ejemplo. Nombres, teléfonos y montos son ficticios.
    Las fechas se generan alrededor de hoy para que la demo siempre se vea al día. */
-window.DEMO_KEY = "surtax-demo-caja";
+window.DEMO_KEY = "surtax-demo-caja-v2";
 window.DemoSeedCaja = function(){
   "use strict";
   var rs = 20261121; function rnd(){ rs = (rs * 1103515245 + 12345) % 2147483648; return rs / 2147483648; }
@@ -14,7 +14,7 @@ window.DemoSeedCaja = function(){
   var docs = {}, iso = new Date().toISOString();
 
   docs["config/general"] = { local: "Salón Brisa", direccion: "Av. Ejemplo 123, Puerto Varas", whatsapp: "+56 9 9078 7753", instagram: "salonbrisa.demo",
-    abre: "10:00", cierra: "20:00", cierraSab: "17:00", cerrados: [0], base: "bruto", pointIntegrado: true, pointTerminal: "DEMO-POINT" };
+    abre: "10:00", cierra: "20:00", cierraSab: "17:00", cerrados: [0], base: "bruto", pointIntegrado: true, pointTerminal: "DEMO-POINT", costosFijos: 900000, tasaMP: 2.9 };
   docs["usuarios/demo-admin"] = { email: "demo@surcaja.cl", rol: "admin", creado: iso };
 
   var pros = [["pro-camila", "Camila", "Camila Rojas"], ["pro-valentina", "Valentina", "Valentina Soto"], ["pro-javiera", "Javiera", "Javiera Muñoz"], ["pro-fernanda", "Fernanda", "Fernanda Díaz"]];
@@ -22,6 +22,7 @@ window.DemoSeedCaja = function(){
   pros.forEach(function(p, i){
     var h = JSON.parse(JSON.stringify(horario)); if(i === 3) delete h[1];
     docs["profesionales/" + p[0]] = { nombre: p[1], nombreCompleto: p[2], activo: true, modelo: "honorarios", comision: 50, horario: h, creado: iso };
+    if(p[0] === "pro-javiera") docs["profesionales/" + p[0]].noHace = ["s-lifting", "s-ext-clas"];  /* ejemplo: Javiera no hace pestañas */
   });
 
   var servs = [
@@ -107,6 +108,6 @@ window.DemoSeedCaja = function(){
 
   docs["publico/catalogo"] = { local: "Salón Brisa", direccion: "Av. Ejemplo 123, Puerto Varas", whatsapp: "+56 9 9078 7753", instagram: "salonbrisa.demo", abre: "10:00", cierra: "20:00", cierraSab: "17:00", cerrados: [0],
     servicios: atencion.map(function(s){ return { id: s[0], categoria: s[1], nombre: s[2], precio: s[3], duracion: s[4] }; }),
-    profesionales: pros.map(function(p){ return { id: p[0], nombre: p[1], horario: docs["profesionales/" + p[0]].horario }; }), actualizado: iso };
+    profesionales: pros.map(function(p){ var d = docs["profesionales/" + p[0]]; return d.noHace ? { id: p[0], nombre: p[1], horario: d.horario, noHace: d.noHace } : { id: p[0], nombre: p[1], horario: d.horario }; }), actualizado: iso };
   return docs;
 };
